@@ -33,7 +33,7 @@ mixin Eloquent {
       switch(result){
         case IResultSet _: // MySQL or MariaDB
           return result.affectedRows.toInt() == 1;
-        case Result _ :
+        case Result _ : // PostgreSQL
           return result.affectedRows.toInt() == 1;
         default:
           return false;
@@ -67,7 +67,7 @@ mixin Eloquent {
       switch(result){
         case IResultSet _: // MySQL or MariaDB
           return result.affectedRows.toInt() == 1;
-        case Result _ :
+        case Result _ : // PostgreSQL
           return result.affectedRows.toInt() == 1;
         default:
           return false;
@@ -89,6 +89,12 @@ mixin Eloquent {
     return EloquentQuery().where(condition, tableName);
   }
 
+  /// Instance method to start a query
+  EloquentQuery orderBy(List<String> orderByList,{String orderType = 'ASC'}) {
+    return EloquentQuery().setTableName(tableName).orderBy(orderByList, orderType: orderType);
+  }
+
+
   // Instance method to get all users
   static List<dynamic> getAll() {
     return [];
@@ -100,13 +106,31 @@ class EloquentQuery {
     this.params,
     this.condition,
     this.tableName,
+    this.conditions = const <String>[],
+    this.orderByList = const <String>[],
+    this.orderType,
   });
 
   static final DatabaseService db = DatabaseService();
   String? condition;
+  List<String> conditions;
   String? tableName;
   Map<String, dynamic>? params;
+  List<String> orderByList;
+  String? orderType;
 
+  ///
+  EloquentQuery setTableName(String tableName) {
+    this.tableName = tableName;
+    return EloquentQuery(
+      condition: condition,
+      tableName: this.tableName,
+      params: params,
+      conditions: conditions,
+      orderByList: orderByList,
+      orderType: orderType,
+    );
+  }
   ///
   EloquentQuery where(String condition, String tableName) {
     this.condition = condition;
@@ -115,6 +139,22 @@ class EloquentQuery {
       condition: this.condition,
       tableName: this.tableName,
       params: params,
+      conditions: conditions,
+      orderByList: orderByList,
+      orderType: orderType,
+    );
+  }
+
+  ///
+  EloquentQuery andWhere(String condition) {
+    conditions = [...conditions,condition];
+    return EloquentQuery(
+      condition: this.condition,
+      tableName: tableName,
+      params: params,
+      conditions: conditions,
+      orderByList: orderByList,
+      orderType: orderType,
     );
   }
 
@@ -125,6 +165,23 @@ class EloquentQuery {
       condition: condition,
       tableName: tableName,
       params: this.params,
+      conditions: conditions,
+      orderByList: orderByList,
+      orderType: orderType,
+    );
+  }
+
+  ///
+  EloquentQuery orderBy(List<String> orderByList,{String orderType = 'ASC'} ) {
+    this.orderByList = orderByList;
+    this.orderType = orderType;
+    return EloquentQuery(
+      condition: condition,
+      tableName: tableName,
+      params: params,
+      conditions: conditions,
+      orderByList: this.orderByList,
+      orderType: this.orderType,
     );
   }
 
@@ -137,14 +194,25 @@ class EloquentQuery {
   Future<List<dynamic>> get() async {
     if (tableName == null) return [];
     // if (_condition == null) return Eloquent.getAll();
-    return read(tableName!, condition, params);
+    return read(tableName!, condition,conditions,orderByList,orderType, params);
   }
 
   /// read function
-  static Future<List<dynamic>> read(String table, String? condition, Map<String, dynamic>? params) async {
+  static Future<List<dynamic>> read(String table, String? condition,List<String> conditions,List<String> orderByList,String? orderType, Map<String, dynamic>? params) async {
     var rows = <dynamic>[];
     var query = 'SELECT * FROM $table ';
-    if (condition?.isNotEmpty ?? false) query += 'WHERE $condition';
+    if (condition?.isNotEmpty ?? false) query += 'WHERE $condition ';
+    if(conditions.isNotEmpty){
+      for(String condition in conditions){
+        query += 'AND $condition ';
+      }
+    }
+    if(orderByList.isNotEmpty){
+      query += 'ORDER BY ${orderByList.join(',').toString()} ';
+      if(orderType != null){
+        query += '$orderType ';
+      }
+    }
     try {
       final result = await db.execute(query, params: params);
 
@@ -154,7 +222,7 @@ class EloquentQuery {
             rows = result.rows.map((e) => e.assoc()).toList();
           }
           break;
-        case Result _ :
+        case Result _ : // PostgreSQL
           if (result.isNotEmpty) {
             rows = result.map((e) => e.toColumnMap()).toList();
           }

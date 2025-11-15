@@ -36,6 +36,7 @@ class DatabaseService {
       print('✅ MySQL connected');
     } else if (config.database == SupportedDatabase.postgresql) {
       _connection = await Connection.open(
+          settings: ConnectionSettings(sslMode :SslMode.disable),
         Endpoint(host:config.host!,
           port:config.port!,
           database:config.dbName!,
